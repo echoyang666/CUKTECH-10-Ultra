@@ -50,6 +50,82 @@ class CloudDeviceInfo:
         return self.token or self.beaconkey
 
 
+@dataclass
+class CloudFirmwareInfo:
+    """Read-only firmware metadata returned by Xiaomi Cloud OTA query endpoints."""
+
+    source: str
+    code: int = 0
+    message: str = ""
+    version: str = ""
+    change_log: str = ""
+    md5: str = ""
+    url: str = ""
+    safe_url: str = ""
+    upload_time: int | None = None
+    raw: dict[str, Any] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.raw is None:
+            self.raw = {}
+
+    @property
+    def package_url(self) -> str:
+        return self.safe_url or self.url
+
+    @property
+    def has_package_url(self) -> bool:
+        return bool(self.package_url)
+
+
+def _parse_firmware_info(source: str, response: dict[str, Any]) -> CloudFirmwareInfo:
+    """Parse firmware metadata from Xiaomi Cloud responses without assuming a rigid schema."""
+    raw_code = response.get("code", 0)
+    try:
+        code = int(raw_code)
+    except (TypeError, ValueError):
+        code = -1
+    message = str(response.get("message") or "")
+    result = response.get("result")
+    data = result if isinstance(result, dict) else {}
+
+    version = str(
+        data.get("version")
+        or data.get("latest_ver")
+        or data.get("ver")
+        or data.get("new_version")
+        or ""
+    )
+    change_log = str(
+        data.get("changeLog")
+        or data.get("change_log")
+        or data.get("description")
+        or data.get("desc")
+        or ""
+    )
+    md5 = str(data.get("md5") or "")
+    url = str(data.get("url") or "")
+    safe_url = str(data.get("safe_url") or "")
+
+    raw_ts = data.get("upload_time")
+    upload_time: int | None = None
+    if isinstance(raw_ts, (int, float)) and raw_ts > 0:
+        upload_time = int(raw_ts)
+
+    return CloudFirmwareInfo(
+        source=source,
+        code=code,
+        message=message,
+        version=version,
+        change_log=change_log,
+        md5=md5,
+        url=url,
+        safe_url=safe_url,
+        upload_time=upload_time,
+        raw=response,
+    )
+
+
 def _strip_xiaomi_json_prefix(text: str) -> dict[str, Any]:
     cleaned = text.strip()
     if cleaned.startswith("&&&START&&&"):
@@ -157,10 +233,22 @@ class XiaomiCloudQRClient:
     def wait_for_qr_confirmation(self, lp_url: str, timeout: float = 180.0) -> None:
         """Poll until the user scans and approves login in the Mi Home / Xiaomi app."""
         deadline = time.monotonic() + timeout
+        consecutive_errors = 0
+        max_consecutive_errors = 6
         while time.monotonic() < deadline:
             try:
                 resp = self._http.get(lp_url, timeout=30.0)
+                consecutive_errors = 0
             except httpx.ReadTimeout:
+                consecutive_errors = 0
+                continue
+            except httpx.TransportError as exc:
+                consecutive_errors += 1
+                if consecutive_errors >= max_consecutive_errors:
+                    raise CloudAuthError(
+                        f"Network error while polling QR login status ({consecutive_errors} retries): {exc}"
+                    ) from exc
+                time.sleep(min(2.0, 0.5 * consecutive_errors))
                 continue
             if resp.status_code != 200:
                 continue
@@ -237,3 +325,15 @@ class XiaomiCloudQRClient:
                 )
             )
         return devices
+
+    def get_latest_firmware_by_model(self, model: str) -> CloudFirmwareInfo:
+        """Read-only query to /home/latest_version for a model string."""
+        source = "/home/latest_version"
+        res = self._miot_post(source, {"model": model})
+        return _parse_firmware_info(source, res)
+
+    def get_latest_firmware_by_did(self, did: str) -> CloudFirmwareInfo:
+        """Read-only query to /v2/device/latest_ver for a specific bound device ID."""
+        source = "/v2/device/latest_ver"
+        res = self._miot_post(source, {"did": did})
+        return _parse_firmware_info(source, res)

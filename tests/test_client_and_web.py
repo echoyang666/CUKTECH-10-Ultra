@@ -315,7 +315,7 @@ const selectsBefore = byId.portsGrid.querySelectorAll("select[data-port-timer]")
 assert.strictEqual(selectsBefore.length, 4);
 const c1Select = selectsBefore[0];
 const protosBefore = byId.protoGrid.querySelectorAll("button[data-proto-field]");
-assert.strictEqual(protosBefore.length, 10);
+assert.strictEqual(protosBefore.length, 12);
 const c1ProtoBefore = protosBefore[0];
 assert.strictEqual(c1Select.value, "0");
 

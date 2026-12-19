@@ -213,13 +213,13 @@ def test_cuktech_10_ultra_bitfield_codecs() -> None:
 
     # Extended v2 protocol switches
     v2 = ExtendedProtocolSwitches(
-        c1_pd=True, c1_pps=True, c1_ufcs=False,
-        c2_pd=True, c2_pps=False, c2_ufcs=True,
+        c1_pd=True, c1_pps=True, c1_ufcs=False, c1_mipps=False,
+        c2_pd=True, c2_pps=False, c2_ufcs=True, c2_mipps=True,
         c3_scp=True, c3_ufcs=False,
         a_scp=False, a_ufcs=True,
     )
     enc_v2 = encode_protocol_ctl_extend(v2)
-    assert (enc_v2 & 0xFF) == (0x08 | 0x02 | 0x01)
+    assert (enc_v2 & 0xFF) == (0x02 | 0x01)
     assert ((enc_v2 >> 8) & 0xFF) == (0x08 | 0x04 | 0x01)
     assert ((enc_v2 >> 16) & 0xFF) == 0x02
     assert ((enc_v2 >> 24) & 0xFF) == 0x01

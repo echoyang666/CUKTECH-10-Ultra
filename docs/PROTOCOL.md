@@ -43,13 +43,19 @@
 
 所有特征值均位于 GATT 服务 **`0000FE95-0000-1000-8000-00805F9B34FB` (`0xFE95`)** 下：
 
-| 简写 UUID | 完整 UUID | 用途 | 方向 / 属性 |
-| --- | --- | --- | --- |
-| `0004` | `00000004-0000-1000-8000-00805F9B34FB` | 固件版本（UTF-8） | Read |
-| `0010` | `00000010-0000-1000-8000-00805F9B34FB` | StandardAuth 控制通道 | Write + Notify |
-| `0019` | `00000019-0000-1000-8000-00805F9B34FB` | StandardAuth 数据分包通道 | WriteWithoutResponse + Notify |
-| `001A` | `0000001A-0000-1000-8000-00805F9B34FB` | **MIoT-BLE Spec 请求与响应通道** | WriteWithoutResponse + Notify |
-| `001B` | `0000001B-0000-1000-8000-00805F9B34FB` | **MIoT-BLE Spec 主动上报通道**（属性变更/事件） | WriteWithoutResponse + Notify |
+| 简写 UUID | 完整 UUID | Handle | 用途 | 方向 / 属性 |
+| --- | --- | --- | --- | --- |
+| `0004` | `00000004-0000-1000-8000-00805F9B34FB` | `0x0007` | 固件版本（UTF-8） | Read |
+| `0005` | `00000005-0000-1000-8000-00805F9B34FB` | `0x0009` | 小米扩展状态/通知（客户端未使用） | Read + Notify |
+| `0010` | `00000010-0000-1000-8000-00805F9B34FB` | `0x000c` | StandardAuth 控制通道 | WriteWithoutResponse + Notify *(部分平台标注 Write)* |
+| `0019` | `00000019-0000-1000-8000-00805F9B34FB` | `0x000f` | StandardAuth 数据分包通道 | WriteWithoutResponse + Notify |
+| `0017` | `00000017-0000-1000-8000-00805F9B34FB` | `0x0012` | MiBLE DFU/OTA 控制通道（客户端未实现） | Write + Notify |
+| `0018` | `00000018-0000-1000-8000-00805F9B34FB` | `0x0015` | MiBLE DFU/OTA 数据通道（客户端未实现） | WriteWithoutResponse + Notify |
+| `001A` | `0000001A-0000-1000-8000-00805F9B34FB` | `0x0018` | **MIoT-BLE Spec 请求与响应通道** | WriteWithoutResponse + Notify |
+| `001B` | `0000001B-0000-1000-8000-00805F9B34FB` | `0x001b` | **MIoT-BLE Spec 主动上报通道**（属性变更/事件） | WriteWithoutResponse + Notify |
+| `001C` | `0000001C-0000-1000-8000-00805F9B34FB` | `0x001e` | 扩展/预留通道（客户端未使用） | WriteWithoutResponse + Notify |
+
+> **其他实机服务（客户端未使用）**：除 GAP (`0x1800`: `0x2a00`, `0x2a01`) 与 `0xFE95` 外，实机（`FW 2.1.2_0073`，MTU=`247`）还暴露了厂商私有服务 **`0xAF00`**（`0xaf07` handle `0x0022` `write-without-response` 含 `0x2901` 描述符；`0xaf08` handle `0x0025` `notify`）。
 
 ### 蓝牙广播识别（MiBeacon `0xFE95` Service Data）
 
@@ -248,11 +254,13 @@ Bit  7..0 : status       -> 0 = 无输出；1 = 输出中；0x11 (C3) = C3 & A �
 ### 7.5 分端口协议扩展开关 (`2.21`, `uint32`)
 
 ```text
-Byte 0 (Bits  0..7 , C1): 0x08 | (ufcs << 2) | (pps << 1) | (pd << 0)
-Byte 1 (Bits  8..15, C2): 0x08 | (ufcs << 2) | (pps << 1) | (pd << 0)
+Byte 0 (Bits  0..7 , C1): (mipps << 3) | (ufcs << 2) | (pps << 1) | (pd << 0)
+Byte 1 (Bits  8..15, C2): (mipps << 3) | (ufcs << 2) | (pps << 1) | (pd << 0)
 Byte 2 (Bits 16..23, C3): (scp << 1) | (ufcs << 0)
 Byte 3 (Bits 24..31,  A): (scp << 1) | (ufcs << 0)
 ```
+
+> 经 `2.1.2_0079` 固件静态分析确认：`bit 3`（C1）与 `bit 11`（C2）并非固定保留位 `1`，而是各自的 **MiPPS** 协议开关（映射到 HUSB362 禁用位 `bit 0`）；同时 `bit 0`=PD（禁用位 `bit 3`）、`bit 1`=PPS（禁用位 `bit 4`）、`bit 2`=UFCS（禁用位 `bit 2`）。
 
 ### 7.6 Service 2 — 动作 (`Action`)
 
@@ -271,3 +279,22 @@ Byte 3 (Bits 24..31,  A): (scp << 1) | (ufcs << 0)
 3. **macOS 系统已连接设备召回**：当设备已由系统层连接（停止广播）时，通过 `BleakAdapter.get().get_connected_devices([0xFE95])`（底层 `retrieveConnectedPeripheralsWithServices:`）可直接找回外设句柄。
 4. **GATT 写入模式自适应**：写入特征值前自动检查 `characteristic.properties`（`write` vs `write-without-response`），防止 CoreBluetooth 因写模式不匹配拒绝写入。
 5. **非标 `value_type = 15` 容错**：实机响应中存在 `type_id = 15` (`0x0F`) 字段，按长度步进跳过即可完整解析同帧后续属性。
+
+---
+
+## 9. 固件签名包格式（`MI\xefTFOTA`）与架构备注（只读观测）
+
+经对官方云端返回的 `2.1.2_0079` 固件包（`/v2/device/latest_ver`，`signed_cd729ad6f7aacde3ed5e899aaf7773d3_upd_njcuk.fitting.ad1204.bin`）做只读结构与验签核对：
+
+- **主控与协议芯片**：昂瑞微 OnMicro `HS6621` / `OM6621` 系列（ARM Cortex-M4F，加载基址 `0x00403000`，向量表 `+0x28` 含 `"R2SF"` 魔数）+ FreeRTOS + `om_mible.c`；C1/C2 采用慧能泰 `HUSB362`，C3/A 采用南芯 `SC2021`（I2C 地址 `0x42`）。
+- **签名镜像结构（`496,028` B = `494,688` B 本体 + `1,340` B 尾块）**：
+  ```text
+  [0x000000 .. 0x078C60)  494,688 B  未签名 ARM 固件本体（与 /home/latest_version 包逐字节一致）
+  [0x078C60 .. 0x078CA6)       70 B  FOTA 头：4B 零填充 + "MI\xefTFOTA" 魔数 + 4B 字段
+                                     + header_len(u16=0x0046) + pdid(u16=0x660E)
+                                     + fw_len(u32=494688) + cert_block_len(u32=1198)
+                                     + TLV 元数据（tag 0x01=版本, 0x04=型号, 0x03=类型, 0x05=PDID）+ 4B 尾字段
+  [0x078CA6 .. 0x079154)    1,198 B  两张 PEM X.509 证书（Mijia Root -> Mijia Open -> O=cert,C=CN）
+  [0x079154 .. 0x07919C)       72 B  DER 格式 ECDSA-SHA256 签名（覆盖 signed[0 : 494758]）
+  ```
+- **升级通道说明**：本项目仅做控制/遥测与只读云端版本查询（`cuktech-ultra check-firmware`），**不实现固件刷写**；真实设备升级请始终通过手机米家 App 官方 OTA 完成。

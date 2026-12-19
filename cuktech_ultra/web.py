@@ -61,9 +61,11 @@ class ProtocolV2Body(BaseModel):
     c1_pd: bool = True
     c1_pps: bool = True
     c1_ufcs: bool = True
+    c1_mipps: bool = True
     c2_pd: bool = True
     c2_pps: bool = True
     c2_ufcs: bool = True
+    c2_mipps: bool = True
     c3_scp: bool = True
     c3_ufcs: bool = True
     a_scp: bool = True

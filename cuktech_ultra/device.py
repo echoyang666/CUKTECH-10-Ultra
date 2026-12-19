@@ -17,10 +17,19 @@ TARGET_PDID = 26126  # 0x660E — verified live from CUKTECH 10 Ultra 0xFE95 MiB
 # MiBLE GATT UUIDs (Service 0xFE95)
 UUID_SERVICE_FE95 = "0000fe95-0000-1000-8000-00805f9b34fb"
 UUID_CHAR_FIRMWARE = "00000004-0000-1000-8000-00805f9b34fb"
+UUID_CHAR_NOTIFY_0005 = "00000005-0000-1000-8000-00805f9b34fb"
 UUID_CHAR_AUTH_CTRL = "00000010-0000-1000-8000-00805f9b34fb"
+UUID_CHAR_DFU_CTRL = "00000017-0000-1000-8000-00805f9b34fb"
+UUID_CHAR_DFU_DATA = "00000018-0000-1000-8000-00805f9b34fb"
 UUID_CHAR_AUTH_DATA = "00000019-0000-1000-8000-00805f9b34fb"
 UUID_CHAR_SPEC_CMD = "0000001a-0000-1000-8000-00805f9b34fb"
 UUID_CHAR_SPEC_NOTIFY = "0000001b-0000-1000-8000-00805f9b34fb"
+UUID_CHAR_EXT_001C = "0000001c-0000-1000-8000-00805f9b34fb"
+
+# Vendor-specific service observed on AD1204U (not used by client)
+UUID_SERVICE_VENDOR_AF00 = "0000af00-0000-1000-8000-00805f9b34fb"
+UUID_CHAR_VENDOR_AF07 = "0000af07-0000-1000-8000-00805f9b34fb"
+UUID_CHAR_VENDOR_AF08 = "0000af08-0000-1000-8000-00805f9b34fb"
 
 # Service IDs
 SIID_DEVICE_INFO = 1
@@ -201,9 +210,11 @@ class ExtendedProtocolSwitches:
     c1_pd: bool = True
     c1_pps: bool = True
     c1_ufcs: bool = True
+    c1_mipps: bool = True
     c2_pd: bool = True
     c2_pps: bool = True
     c2_ufcs: bool = True
+    c2_mipps: bool = True
     c3_scp: bool = True
     c3_ufcs: bool = True
     a_scp: bool = True
@@ -406,9 +417,11 @@ def decode_protocol_ctl_extend(raw: int) -> ExtendedProtocolSwitches:
         c1_pd=bool(c1 & 0x01),
         c1_pps=bool(c1 & 0x02),
         c1_ufcs=bool(c1 & 0x04),
+        c1_mipps=bool(c1 & 0x08),
         c2_pd=bool(c2 & 0x01),
         c2_pps=bool(c2 & 0x02),
         c2_ufcs=bool(c2 & 0x04),
+        c2_mipps=bool(c2 & 0x08),
         c3_ufcs=bool(c3 & 0x01),
         c3_scp=bool(c3 & 0x02),
         a_ufcs=bool(a & 0x01),
@@ -418,8 +431,18 @@ def decode_protocol_ctl_extend(raw: int) -> ExtendedProtocolSwitches:
 
 def encode_protocol_ctl_extend(s: ExtendedProtocolSwitches) -> int:
     """Encode Spec v2 per-port protocol_ctl_extend (2.21, uint32)."""
-    c1 = 0x08 | ((1 if s.c1_ufcs else 0) << 2) | ((1 if s.c1_pps else 0) << 1) | (1 if s.c1_pd else 0)
-    c2 = 0x08 | ((1 if s.c2_ufcs else 0) << 2) | ((1 if s.c2_pps else 0) << 1) | (1 if s.c2_pd else 0)
+    c1 = (
+        ((1 if s.c1_mipps else 0) << 3)
+        | ((1 if s.c1_ufcs else 0) << 2)
+        | ((1 if s.c1_pps else 0) << 1)
+        | (1 if s.c1_pd else 0)
+    )
+    c2 = (
+        ((1 if s.c2_mipps else 0) << 3)
+        | ((1 if s.c2_ufcs else 0) << 2)
+        | ((1 if s.c2_pps else 0) << 1)
+        | (1 if s.c2_pd else 0)
+    )
     c3 = ((1 if s.c3_scp else 0) << 1) | (1 if s.c3_ufcs else 0)
     a = ((1 if s.a_scp else 0) << 1) | (1 if s.a_ufcs else 0)
     return (a << 24) | (c3 << 16) | (c2 << 8) | c1

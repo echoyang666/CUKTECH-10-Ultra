@@ -152,8 +152,9 @@ cuktech-ultra usb-a-trickle on
 cuktech-ultra screen --timeout 10m --lang zh --idle-off --no-dir-lock
 
 # 分端口快充协议开关（需固件 >= 2.1.2_0040）
-# c1/c2 支持 pd/pps/ufcs；c3/a 支持 scp/ufcs
+# c1/c2 支持 pd/pps/ufcs/mipps；c3/a 支持 scp/ufcs
 cuktech-ultra protocol c1 pps on
+cuktech-ultra protocol c1 mipps on
 cuktech-ultra protocol c3 scp off
 
 # 恢复默认设置（Action 2.1）

@@ -1,5 +1,6 @@
 # Local scratch workspace & tool state
 analysis/
+firmware/
 .omo/
 
 # Python environments & caches
@@ -13,6 +14,7 @@ build/
 
 # Local credentials & user configs
 config.json
+login.cmd
 .env
 *.secret
 *.log
